@@ -8,8 +8,9 @@ close what is idle." Run by chromium-vm-reaper.timer every 2 minutes; every stop
 
 Reaped (only these; everything else is untouchable by design: YouTube transcriber and its monitor, Xvnc, the dock,
 vm-agent, the Gemini worker, Chrome, sshd, tailscale, Claude Code are never in this file):
- * Pixel N container: idle = no use mark (chromium-vm-phone touch, set by pixel7d / pixel7-jobs / the dock / start), no
-   job holding the pixel7 lock, and nobody looking at its mirror, for IDLE minutes.
+ * Pixel N container: NEVER stopped (Marko, 6.12.2026: "never kill actually the pixel. When it's running, it's just
+   running non-stop."). A running phone stays up until someone stops it by hand (dock, bar, vmctl stop). The reaper
+   only keeps its use mark fresh. On 6.12.2026 it had stopped Pixel 1 in the middle of Instagram publishing over adb.
  * Pixel N mirror (scrcpy, 30 fps): looked at = a VNC client is connected AND its window is the front window or the
    keyboard/mouse was used within IDLE minutes while it is mapped. Not looked at for IDLE minutes: mirror stopped.
  * NEVER: claude-desktop, claude (a session works without human input; stopping it could kill a task mid-run).
@@ -107,11 +108,9 @@ def main():
         busy = (n == 1 and pixel_lock_held())
         if busy or viewed or mirror:                  # a mirror still up (looked at) or a job running = in use
             phone.touch(n)
-        if n in KEEP:
+        # Pixel containers are never stopped by the reaper (Marko, 6.12.2026). KEEP is kept only for old configs.
+        if up:
             phone.touch(n)
-            continue
-        if up and not mirror and not busy and touch_age(n) >= IDLE:
-            phone.stop(n, f'idle: no job/adb use, no viewer for {int(touch_age(n) / 60)} min')
     # Claude app / Claude Code (claude-desktop, claude): NEVER stopped (Marko/main 9.11.2026): a Claude session works with no input by design.
     json.dump(st, open(STATE, 'w'))
 

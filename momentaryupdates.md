@@ -341,3 +341,10 @@ Meaning: the gear's login is a password only, for every machine; a user name is 
 "Images are not as good as Google. Please don't spend my credits anymore. Stop all tasks and close the project. Stop this remote session."
 Verdict: MAI Image 2.7 tested 21.11.2026, not as good as Google (Gemini); Gemini stays the only image maker.
 Made in MAI Labs (account marko.bosko@gmail.com): room + setup with MAI-Image-2.7 (2048x1152 PNG, about 72 s each, C2PA inside, no visible watermark) and room with Flash (1024x1024; it ignored "Aspect Ratio 16:9"). One corrected room prompt was sent just before the stop and not saved. Bookmark "MAI Labs" added first in the bookmarks bar (synced bar id is 5, not 1). Pictures and sheet stay in the session scratchpad; nothing uploaded or pushed to APPS_MIND_MAP.
+
+## 6.12.2026: the idle reaper never stops a Pixel
+
+> Please now make code for a reaper, idle reaper, to never kill actually the pixel. When it's running, it's just running non-stop.
+
+**Status:** saved first.
+**Status (6.12.2026, 08:48 UTC):** done. `desktop/chromium-vm-reaper.py` no longer stops any Pixel container: a running phone runs until someone stops it by hand (dock, Pixel bar, `vmctl stop`). The reaper only refreshes its use mark. Mirrors (scrcpy windows) nobody looks at still close after 20 min; the phone behind them keeps running. Deployed to /usr/local/lib/chromium-vm/; /etc/chromium-vm-reaper.conf now CVM_REAPER_KEEP_PHONES=1,2 as a second guard. Tested: Pixel 1 use mark set 60 min old, KEEP empty, reaper run: phone stayed up. Cause: at 08:32 UTC the reaper stopped Pixel 1 in the middle of Instagram publishing over adb (adb use leaves no use mark).
