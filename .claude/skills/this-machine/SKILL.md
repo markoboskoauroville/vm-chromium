@@ -75,8 +75,9 @@ to another machine, you go, but not automatically."*
   the same temporary file input (read with `file.text()`). `fetch` to 127.0.0.1 from the page is blocked; copy the
   result `img` to a canvas, show it as a data URL over a black overlay, then `zoom` + `save_to_disk`. Keep one
   browser_batch under ~45 s (setup+send in one, waits+capture in another). Give a second reference only "for how the
-  people look": otherwise Gemini copies its whole layout, extra people included. Say skin and hair colour in the prompt:
-  the book painting gave a European-looking girl where the story needs a Tamil girl.
+  people look": otherwise Gemini copies its whole layout, extra people included. Ask for "soft wet watercolour, almost
+  no ink outline": Gemini drew heavier pen lines than the book. Check that one place's furniture (a home door) does not
+  leak into another (an imagined classroom).
 
 ## 5. Talking to Marko
 
