@@ -68,6 +68,15 @@ to another machine, you go, but not automatically."*
   a black overlay, capture with `zoom` + `save_to_disk` (no `scale`), in two overlapping slices when the image is
   taller than the window, then stitch with ImageMagick and check the seam.
 - Suno album art = square, 1:1.
+- 7.12.2026 (Lakshmi story 28, 9 stills): the Gemini account is the "Work" profile, Claude in Chrome "Browser 5"
+  (deviceId 4f34...); "Browser 4" (Linux too) is signed in to the other Gmail. Image mode gives 1344x756 at 16:9
+  (not 1920); it was enlarged with `convert -filter Lanczos`. The + menu needs a real click (JS .click() does not open
+  it); the Aspect ratio button and its `[role=menuitemradio]` 16:9 do work by JS. A prompt can go in as a .txt through
+  the same temporary file input (read with `file.text()`). `fetch` to 127.0.0.1 from the page is blocked; copy the
+  result `img` to a canvas, show it as a data URL over a black overlay, then `zoom` + `save_to_disk`. Keep one
+  browser_batch under ~45 s (setup+send in one, waits+capture in another). Give a second reference only "for how the
+  people look": otherwise Gemini copies its whole layout, extra people included. Say skin and hair colour in the prompt:
+  the book painting gave a European-looking girl where the story needs a Tamil girl.
 
 ## 5. Talking to Marko
 
