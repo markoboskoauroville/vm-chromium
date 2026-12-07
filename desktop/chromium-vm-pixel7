@@ -20,5 +20,10 @@ until [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d
 # has (no aspect lock, so it never grows taller than the screen), and the phone inside keeps its own aspect with black
 # bars (render fit letterbox).
 # software decoding on two cores: 30 frames a second, the long side 1600 px; no sound (the VM has no speakers)
+# 7.12.2026 (Marko: a password copied on the phone, the phone's own Paste gave the Mac's clipboard): by default scrcpy
+# writes the computer clipboard (the VM's, which the Mac viewer fills with the Mac's) INTO THE PHONE'S CLIPBOARD before
+# every Ctrl+V, and the viewer's ⌘V arrives as Ctrl+V. --legacy-paste makes Ctrl+V TYPE that text into the phone instead,
+# so ⌘V = type the Mac clipboard, and the phone's own Paste = the phone's own clipboard. Proven on Pixel 2, test in
+# LESSONS.md 7.12.2026. Limit: scrcpy types at most 300 characters per Ctrl+V, ASCII safest.
 exec /opt/scrcpy/bin/scrcpy -s "$SERIAL" --window-title "Pixel $N" --max-fps 30 --max-size 1600 --video-bit-rate 6M \
-  --no-audio --shortcut-mod=lalt --no-window-aspect-ratio-lock --render-fit=letterbox 2>&1
+  --no-audio --shortcut-mod=lalt --no-window-aspect-ratio-lock --render-fit=letterbox --legacy-paste 2>&1

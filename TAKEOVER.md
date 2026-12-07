@@ -1,3 +1,13 @@
+**7.12.2026: clipboard fix for the phones on the VM (Pixel 1 / Pixel 2 mirrors).** Marko: a password copied ON the phone,
+the phone's own on-screen Paste gave the MAC's clipboard. Cause: scrcpy, by default, copies the computer clipboard (the VM's,
+which the Mac viewer fills with the Mac's on activation, on connect and on ⌘V) INTO THE PHONE'S CLIPBOARD before every
+Ctrl+V it forwards, and the viewer's ⌘V reaches the phone window as Ctrl+V (vm-agent paste_text). Fix: `--legacy-paste`
+in desktop/chromium-vm-pixel7: Ctrl+V now TYPES the computer clipboard into the phone and never writes the phone's
+clipboard. The rule: **⌘V on the Mac = type the Mac clipboard into the remote; the remote's own on-screen Paste = the
+remote's own clipboard; never one overwriting the other.** Copying on the phone still lands on the Mac (scrcpy autosync,
+unchanged). Deployed 7.12.2026, Pixel 1 mirror restarted with the flag; proven on Pixel 2 (LESSONS 7.12.2026). Limit:
+scrcpy types at most 300 characters per Ctrl+V. Not changed: the viewer and vm-agent (no new viewer version).
+
 **19.11.2026 v44-v45: password only.** Marko: "I'm confused with the username ... Can we work without ... usernames?" The
 gear's login is PASSWORD OF <MACHINE> only; the user name row is gone (the VM's RFB login never needed one; App.username
 stays only as the Keychain account, automatic). VNC password (2) or none (1) is always preferred; the Apple login (30) is

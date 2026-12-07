@@ -1,5 +1,12 @@
 # LESSONS
 
+- 7.12.2026: scrcpy (also 5.0.1) writes the computer clipboard into the PHONE's clipboard before every Ctrl+V it forwards
+  ("synchronizes the computer clipboard to the device clipboard before injecting Ctrl+v"). Through the Mac viewer that
+  means ⌘V silently replaced what Marko had copied on the phone, and the phone's own Paste then gave the Mac's text.
+  `--legacy-paste` types the text instead and leaves the phone's clipboard alone (`--no-clipboard-autosync` would also stop
+  phone -> Mac). Test (Pixel 2, scrcpy on a private Xvnc :9, adb + xdotool): phone copies A, computer clipboard B, Ctrl+V,
+  then the phone's own Paste (KEYCODE_PASTE). Before: field B, Paste B. After: field B, Paste A.
+
 1. (2.11.2026) Oracle Always Free has 200 GB of block storage in all: replace a boot volume at the same size, then grow it.
 
 - 2.11.2026: Ubuntu 24.04 sets kernel.apparmor_restrict_unprivileged_userns=1, so the xtradeb Chromium (.deb) dies
