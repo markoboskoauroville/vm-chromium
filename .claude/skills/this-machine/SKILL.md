@@ -79,6 +79,24 @@ to another machine, you go, but not automatically."*
   no ink outline": Gemini drew heavier pen lines than the book. Check that one place's furniture (a home door) does not
   leak into another (an imagined classroom).
 
+## 4b. Higgsfield website on this VM (8.12.2026, Lakshmi story 28, Marko's yes in chat)
+
+- Linux Chrome "Browser 5" (Work profile) is signed in to Higgsfield. The image page needs the window wide: resize_window
+  1352x814 (the screen size); narrower shows "MAKE THE WINDOW WIDER". The first visit may show a slide-to-verify bot check:
+  never solve it; Marko slides it himself.
+- Image page: higgsfield.ai/ai/image, model picker → search "Nano Banana Pro"; 16:9, 2K, count 1, Unlimited switch ON; the
+  button then reads "UNLIMITED" (zero cost). lakshmi_PRIVATE tools/stills_runner/readback.js: its Generate finder must also
+  accept a button that reads only "UNLIMITED". A page reload turns Unlimited OFF.
+- Prompt box is a Lexical editor: clear it with a real click + ctrl+a + Delete, then document.execCommand('insertText');
+  JS select-all/delete does not clear it, and paragraph breaks are dropped (send the prompt as one paragraph and compare).
+- References: + opens the Uploads panel; its hidden file input takes file_upload; the new upload appears FIRST in the list,
+  but uploads from the Mac's worker on the same account land in the same list: zoom and LOOK at the first tile before
+  clicking it (8.12.2026 a photo grid of real people from another project slipped in as reference 1 and was caught).
+- Downloads: the VM agent (vm-agent.py, "Chromium Downloads") uploads every finished download to gdrive:Chromium Downloads/
+  and then DELETES the local file. Fetch the result back with rclone from there (download journal ~/.config/chromium-vm/
+  downloads.json, newest hf_*.png). Queue on the shared Unlimited slot: 5 to 12 minutes per picture.
+- pkill -f with a pattern that is also in your own command line kills your own shell (exit 144): use pgrep first.
+
 ## 5. Talking to Marko
 
 - Answer **in this chat as text**. Marko, 6.11.2026: *"Please print here. Don't talk to my voice engine."*
