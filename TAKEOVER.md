@@ -372,3 +372,20 @@ Service relay-keys-sync (santoshi-relay/relay_keys_sync.py → /usr/local/lib/sa
 `obs` (publish on one ev- path each) between the obs-keys markers of /etc/mediamtx/mediamtx.yml. Users-only changes reload without dropping
 anyone (checked in core.go and on a scratch instance); never switch authMethod while something is on air (that drops everyone).
 apply-config.sh empties the block; the sync refills it within 15 s. Lessons: MANTRA_STREAM_PRIVATE/LESSONS.md.
+
+## 13.12.2026: stream-rec-assemble (stream.mantraproduction.org recordings → ONE file on Drive)
+Marko: "I want a one-piece file for the whole stream. If it needs to go in multiple pieces, that's fine, but you need to assemble it after it's done."
+- MediaMTX keeps recording every ev-<slug> path to /srv/stream-rec/<path>/ (fMP4, a new piece at each reconnect and every 10 min, 7 days):
+  unchanged, so nothing on air is ever dropped by a config reload (LESSONS of MANTRA_STREAM_PRIVATE).
+- `stream-rec-assemble.service` (root, rclone as ubuntu; code santoshi-relay/stream_rec_assemble.py, install `sudo santoshi-relay/install-rec-assemble.sh`,
+  settings /etc/stream-rec/assemble.env GAP_MIN=3, DRIVE_ROOT="Mantra Stream Recordings"; state /var/lib/stream-rec/state.json) asks the site
+  every 30 s (GET /api/relay/recording, Bearer = /etc/santoshi-relay/sync-secret) which events have the switch "Record to Google Drive" on
+  (and since when). A stream = pieces less than GAP_MIN apart (a reconnect stays in the same file); over when nothing was written for GAP_MIN.
+  Switch on (and the stream was on air after it went on): ffprobe each piece → concat stream copy (re-encode only if the pieces differ) →
+  checks (video+audio, duration = sum of pieces ±1 s, no frame jump > 1 s, full decode with zero errors) → rclone to
+  gdrive:Mantra Stream Recordings/<date time> <title>/<date time> <title>.mp4 + "... report.json" → Drive size + MD5 compared → only then
+  the pieces are deleted → POST to the site (admin shows "Recorded · Snimljeno: <link>, h:mm:ss, OK"). Switch off: nothing goes to Drive.
+- Proven 13.12.2026 on live-test-tmp: 90 s + 10 s off air + 90 s (SRT from the VM) → ONE file 180.67 s = 2 pieces summed, join copy,
+  largest video gap 0.033 s at the reconnect (135 s... audio 0.027 s), full decode OK, Drive MD5 OK, pieces deleted, admin line shown.
+  Checked again by hand from the Drive copy on the VM (rclone copyto /tmp, ffprobe, decode, packet gaps), deleted after.
+- Failed stream: state "failed" in the admin with the reason, pieces kept, not retried by itself (remove its id from state.json to retry).

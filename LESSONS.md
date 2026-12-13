@@ -185,3 +185,9 @@
 - 19.11.2026: macOS's /opt/homebrew openssl (3.x) refuses des-ecb without the legacy provider; /usr/bin/openssl (LibreSSL)
   does VNC's DES for a test client. In Swift, `if let (a, b) = dict[k]` is not allowed (bind, then destructure), and `try`
   cannot sit inside a ternary's branch (`try (c ? f() : x)`).
+- 13.12.2026, the old Santoshi relay recordings on Drive ("In the past, I had the problems with this"): santoshi-rec-upload put 1-minute
+  pieces on Drive and NEVER joined them (608 pieces, 13.6 GB for one stream); its stream grouping went wrong: the same pieces of
+  15.11.2026 03:43-03:57 UTC were uploaded AGAIN into five later folders (05-59, 10-17, 13-49, 16-26, 17-01), and the folder "17-01"
+  holds pieces from 03:43 to 16:06 UTC (many streams in one folder); 27 pieces under 1 MB (reconnect fragments). Nothing was zero
+  length. The new stream-rec-assemble avoids each: one file per stream, pieces deleted only after the Drive MD5 matches (they cannot be
+  uploaded twice), every handled piece in state.json, a stream ends after GAP_MIN of silence, the file is decoded end to end.
