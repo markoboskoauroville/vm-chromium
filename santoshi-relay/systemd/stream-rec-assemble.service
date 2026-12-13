@@ -1,0 +1,17 @@
+[Unit]
+Description=chromium-vm: stream.mantraproduction.org recordings, ONE verified file per stream on Google Drive when the event's switch is on
+After=network-online.target santoshi-relay.service
+Wants=network-online.target
+
+[Service]
+# root: reads/deletes MediaMTX's pieces in /srv/stream-rec; rclone runs as ubuntu (its gdrive: remote). Settings: /etc/stream-rec/assemble.env
+EnvironmentFile=-/etc/stream-rec/assemble.env
+ExecStart=/usr/bin/python3 /usr/local/lib/santoshi-relay/stream_rec_assemble.py
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=120%
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
