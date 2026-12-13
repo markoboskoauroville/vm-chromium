@@ -23,7 +23,7 @@ reconnect and every 10 min). This loop (root; rclone runs as ubuntu, whose remot
 State: /var/lib/stream-rec/state.json (every piece ever handled, so nothing is uploaded twice). No key is ever printed.
 Why each step: LESSONS.md "13.12.2026 recordings in one piece" (the Santoshi uploader's 1-min pieces, duplicates in later folders).
 """
-import datetime as dt, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
+import datetime as dt, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 
 REC = os.environ.get("REC_DIR", "/srv/stream-rec")
@@ -148,6 +148,23 @@ def safe(t):
     return re.sub(r"[\\/:*?\"<>|\n\r\t]+", " ", t or "").strip()[:90] or "stream"
 
 
+def chat_beside(slug, ev, t0, t1, folder, work):
+    """13.12.2026 (Marko: "Together with the stream ... in a text file, put the chat. Same is in Zoom"): the live chat of this stream,
+    as the site writes it (GET /api/relay/chat, Zoom-style lines), uploaded beside the recording. Never fails the recording."""
+    try:
+        q = "slug=%s&from=%d&to=%d" % (urllib.parse.quote(slug), int(t0 * 1000), int(t1 * 1000))
+        req = urllib.request.Request(SITE + "/api/relay/chat?" + q, headers={"Authorization": "Bearer " + secret(), "User-Agent": "stream-rec-assemble"})
+        r = urllib.request.urlopen(req, timeout=60)
+        if r.status == 204:
+            log("chat", slug, "no messages"); return
+        name = urllib.parse.unquote(r.headers.get("X-Chat-File") or "chat.txt").replace("/", "-")
+        f = os.path.join(work, "chat.txt"); open(f, "wb").write(r.read()); os.chmod(f, 0o644)
+        u = rclone("copyto", f, f"gdrive:{folder}/{name}")
+        log("chat", slug, r.headers.get("X-Chat-Messages"), "messages ->", folder + "/" + name, "ok" if not u.returncode else "upload failed")
+    except Exception as e:
+        log("chat", slug, "skipped:", str(e)[:160])
+
+
 def assemble(path, ev, pieces):
     slug, d = ev["slug"], os.path.join(REC, path)
     first = start_of(pieces[0])
@@ -222,6 +239,7 @@ def assemble(path, ev, pieces):
     rclone("copyto", rj, f"gdrive:{folder}/{base} report.json")
     if not up_ok:
         return {**rec, "state": "failed", "ok": False, "link": link, "note": "Drive copy does not match (size/MD5): pieces kept"}
+    chat_beside(slug, ev, first, os.path.getmtime(os.path.join(d, pieces[-1])), folder, work)
     # the Drive copy is verified: only now the pieces go
     for n in pieces:
         try:
