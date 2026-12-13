@@ -382,6 +382,17 @@
     "streaming-dashboard.service"
    ],
    "title": "Streaming Dashboard (:8996 Tailscale, the streams' numbers + Meditation Room test stream buttons; repo STREAMING_DASHBOARD vm/)"
+  },
+  {
+   "name": "lessons",
+   "short": "LESSONS",
+   "title": "Lessons server: video lessons with Range + catalogue/resume API (nginx :8860, lessons-api 127.0.0.1:8861), HTTPS lessons.markobosko.org via tunnel 'lessons'; 360p queue lessons-encode (13.12.2026)",
+   "kind": "systemd",
+   "units": [
+    "lessons-api.service",
+    "lessons-tunnel.service",
+    "lessons-encode.service"
+   ]
   }
  ]
 }
