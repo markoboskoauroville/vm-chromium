@@ -364,3 +364,11 @@ so the direct capacity limit of the load test applies (~12 viewers). The tunnel 
 and the kit in santoshi-relay/hls-tunnel/ are kept: to bring the cached door back, put a hostname of a zone this account still has
 (e.g. hls.ples-duse.org, the original plan) in santoshi-hls.yml, `setup.sh login` for that zone (Marko's authorization), route DNS, enable both units.
 ~/.cloudflared/cert.pem covers only the santoshiband.org zone and is useless for any other zone.
+
+## 13.12.2026: OBS stream keys for stream.mantraproduction.org (santoshi-relay)
+MediaMTX RTMP 10.0.0.86:1935 + RTMPS 10.0.0.86:1936 (OBS; Oracle security list TCP 1935-1936 open; studio-ladder keeps 100.102.86.30:1935).
+Service relay-keys-sync (santoshi-relay/relay_keys_sync.py → /usr/local/lib/santoshi-relay/, unit systemd/relay-keys-sync.service, installed by
+`sudo santoshi-relay/install-keys-sync.sh < sync-secret`): every 15 s it reads the per-event key HASHES from the site and writes MediaMTX users
+`obs` (publish on one ev- path each) between the obs-keys markers of /etc/mediamtx/mediamtx.yml. Users-only changes reload without dropping
+anyone (checked in core.go and on a scratch instance); never switch authMethod while something is on air (that drops everyone).
+apply-config.sh empties the block; the sync refills it within 15 s. Lessons: MANTRA_STREAM_PRIVATE/LESSONS.md.
