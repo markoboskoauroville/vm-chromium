@@ -2,7 +2,7 @@
 # Installed by santoshi-relay/install.sh as /etc/mediamtx/mediamtx.yml (root:mediamtx 640). @PUBLISH_HASH@ = sha256 of the publish
 # key (the key itself is a Cloudflare Pages secret of santoshi-band, RELAY_KEY, given only to a paired camera by /api/live).
 #   phone (WHIP, or SRT) --one stream--> santoshi path --> viewers (WHEP ~1 s, LL-HLS fallback) + recording on disk (fmp4, 1 min)
-# Ports (Oracle security list + iptables): 8889/tcp WHIP+WHEP https, 8888/tcp LL-HLS https, 8443/tcp API https (auth),
+# Ports (Oracle security list + iptables): 1935/tcp RTMP + 1936/tcp RTMPS (13.12.2026, OBS), 8889/tcp WHIP+WHEP https, 8888/tcp LL-HLS https, 8443/tcp API https (auth),
 # 8189/udp+tcp WebRTC media, 8890/udp SRT. ckbond keeps :443. TLS: Let's Encrypt relay.ples-duse.org (certbot, port 80 only while renewing).
 logLevel: info
 logDestinations: [stdout]
@@ -73,6 +73,11 @@ authInternalUsers:
         path: pixel
       - action: read
         path: ~^cam-[a-z0-9]{4,16}$
+  # 13.12.2026 OBS stream keys (Marko: "a streaming key so I can stream from OBS ... a random button to randomly generate a new key"):
+  # one user "obs" per event, publish on that event's path only, password = the event's key (only its sha256 here). The block below
+  # is written by relay-keys-sync from stream.mantraproduction.org/api/relay/keys every 15 s; MediaMTX reloads only the users.
+  # BEGIN obs-keys (relay-keys-sync writes this block from stream.mantraproduction.org; do not edit by hand)
+  # END obs-keys
 
 api: true
 apiAddress: :8443
@@ -87,7 +92,16 @@ pprof: false
 playback: false
 
 rtsp: false
-rtmp: false
+# 13.12.2026 RTMP for OBS (its default protocol), on the VM's own address only: the public IP 130.61.181.83 is NATed to 10.0.0.86, and
+# studio-ladder keeps 1935 on the Tailscale address 100.102.86.30. RTMPS (TLS, the relay.ples-duse.org certificate) on 1936.
+# OBS: Server rtmp://relay.ples-duse.org:1935 (or rtmps://...:1936), Stream Key ev-<slug>?user=obs&pass=<event key>.
+# Enabling or changing this block restarts only the RTMP listeners (MediaMTX v1.21.3): SRT, WebRTC and HLS publishers stay on air.
+rtmp: true
+rtmpAddress: 10.0.0.86:1935
+rtmpEncryption: "optional"
+rtmpsAddress: 10.0.0.86:1936
+rtmpServerKey: /etc/mediamtx/tls/privkey.pem
+rtmpServerCert: /etc/mediamtx/tls/fullchain.pem
 moq: false
 
 hls: true

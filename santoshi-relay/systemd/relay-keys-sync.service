@@ -1,0 +1,17 @@
+[Unit]
+Description=chromium-vm: OBS stream keys of stream.mantraproduction.org into santoshi-relay (MediaMTX internal users, hashes only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/santoshi-relay/relay_keys_sync.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/mediamtx
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
