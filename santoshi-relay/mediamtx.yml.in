@@ -20,6 +20,9 @@ authInternalUsers:
     permissions:
       - action: read
         path: santoshi
+      # 13.12.2026 stream.mantraproduction.org: every event's own path ev-<slug>, watched by anyone
+      - action: read
+        path: ~^ev-[a-z0-9-]{1,80}$
   # the cameras (and the site's admin status call). 15.11.2026 "mixer only" (Marko: "Yes, mixer only"): a camera publishes ONLY on its
   # private path cam-<id> (given by the site's /api/live), never on santoshi; the CLOUD MIXER reads it and is the only publisher there
   - user: santoshi
@@ -48,6 +51,17 @@ authInternalUsers:
         path: santoshi
       - action: read
         path: santoshi
+  # 13.12.2026 stream.mantraproduction.org (Marko: "open the test stream path for the new site"): the encoder or phone of an event
+  # publishes on ev-<slug> (the event's "relay path" on the site). Key /etc/santoshi-relay/stream-key (root:ubuntu 640, copy on the Mac
+  # in ~/Downloads/API/mantra-stream-relay.txt), only its sha256 here. It cannot touch santoshi, cam-* or pixel.
+  - user: stream
+    pass: "@STREAM_HASH@"
+    ips: []
+    permissions:
+      - action: publish
+        path: ~^ev-[a-z0-9-]{1,80}$
+      - action: read
+        path: ~^ev-[a-z0-9-]{1,80}$
   # this machine itself (the uploader's status, tests, the mixer reading the cameras)
   - user: any
     pass:
@@ -125,6 +139,17 @@ paths:
     source: publisher
     overridePublisher: true
     record: false
+  # 13.12.2026 stream.mantraproduction.org: one path per event, recorded on the VM's disk (its own folder, NOT the Santoshi uploader's;
+  # the Drive upload of these is planned in MANTRA_STREAM_PRIVATE docs/RECORDING.md), kept 7 days
+  "~^ev-[a-z0-9-]{1,80}$":
+    source: publisher
+    overridePublisher: true
+    record: true
+    recordPath: /srv/stream-rec/%path/%Y-%m-%d_%H-%M-%S-%f
+    recordFormat: fmp4
+    recordPartDuration: 1s
+    recordSegmentDuration: 10m
+    recordDeleteAfter: 168h
   santoshi:
     source: publisher
     # only the mixer publishes here (user mixer); its own reconnect replaces its stale session

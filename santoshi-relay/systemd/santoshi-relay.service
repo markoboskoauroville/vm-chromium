@@ -19,7 +19,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/srv/santoshi-rec
+ReadWritePaths=/srv/santoshi-rec /srv/stream-rec
 WorkingDirectory=/srv/santoshi-rec
 
 [Install]
