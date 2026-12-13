@@ -1,0 +1,14 @@
+# Cloudflare Tunnel (13.12.2026): hls.mantraproduction.org -> mantra-hls-proxy on chromium-vm. The tunnel object is the old
+# "santoshi-hls" one (20858b82-..., renamed mantra-hls), its credentials /etc/cloudflared/santoshi-hls.json. Outbound only: no port opens.
+# Only the stream paths pass; everything else is 404 at the tunnel.
+tunnel: 20858b82-57fa-4b0f-96c5-2736af65529b
+credentials-file: /etc/cloudflared/santoshi-hls.json
+no-autoupdate: true
+ingress:
+  - hostname: hls.mantraproduction.org
+    path: ^/(ev-[a-z0-9-]{1,80}|santoshi)/[A-Za-z0-9_.-]{1,96}\.(m3u8|mp4)$
+    service: http://127.0.0.1:18889
+    originRequest:
+      connectTimeout: 10s
+      keepAliveConnections: 100
+  - service: http_status:404

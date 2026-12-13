@@ -389,3 +389,31 @@ Marko: "I want a one-piece file for the whole stream. If it needs to go in multi
   largest video gap in the whole file 0.033 s (one frame; the reconnect at 90.2 s is seamless), largest audio gap 0.027 s, full decode OK, Drive MD5 OK, pieces deleted, admin line shown.
   Checked again by hand from the Drive copy on the VM (rclone copyto /tmp, ffprobe, decode, packet gaps), deleted after.
 - Failed stream: state "failed" in the admin with the reason, pieces kept, not retried by itself (remove its id from state.json to retry).
+
+## 13.12.2026: mantra-hls, Cloudflare carries the viewers (hls.mantraproduction.org)
+Marko: "I want that there is a tunnel built, and that Cloudflare is taking the weight of this streaming, so we can have even a few
+thousand people ... Delay 10 seconds, 20 seconds, no problem."
+- Chain: publisher → MediaMTX (unchanged, still lowLatency HLS, 7 segments, segment = the encoder's GOP, 2 s on our tests and on the
+  Pixel) → **mantra-hls-proxy** 127.0.0.1:18889 (/opt/mantra-hls/hls_edge_proxy.py, source mantra-hls/) → **mantra-hls-tunnel**
+  (cloudflared, outbound only, /etc/cloudflared/mantra-hls.yml; the old tunnel object santoshi-hls 20858b82-…, renamed mantra-hls,
+  credentials /etc/cloudflared/santoshi-hls.json) → proxied CNAME hls.mantraproduction.org → viewers.
+- The proxy holds ONE MediaMTX session per stream (the hlsSession cookie + cookieCheck dance stay on the VM), rewrites the playlists to
+  plain HLS (no parts, no blocking reloads), answers playlists `public, max-age=1, s-maxage=1` and pieces (`<muxer-prefix>_<track>_segN.mp4`,
+  never reused) `public, max-age=86400, immutable`, ACAO `*`. Only /ev-<slug>/ and /santoshi/ *.m3u8|*.mp4; all else 404 (tunnel ingress
+  too). Counts in the journal every 30 s and on the VM at `curl -s http://127.0.0.1:18889/_stats` (requests vs upstream_* = cache proof).
+- Zone mantraproduction.org (Free plan): Cache Rules mantra-hls-playlists / mantra-hls-pieces (mantra-hls/cache-rules.json: eligible,
+  TTL from origin, query string out of the key, 4xx/5xx never stored) and Smart Tiered Cache ON (zone-wide). Made by API with the
+  mantraproduction.org-capable account token in ~/Downloads/API/Cloudflare.api.txt (second cfat token there; never print it).
+- Proof 13.12.2026 (test path ev-tunneltest, testsrc 720p15 700 kb/s from the VM, 2 s GOP, stopped after, its recording deleted):
+  20 parallel players from the Mac, 3 runs (90 + 60 + 60 s): edge answered ~3,960 piece requests, ~3,760 HIT; MediaMTX gave 299 pieces
+  in total = one per distinct piece (one per second for video + audio) whatever the number of players; playlists ~0.75 upstream/s
+  in total, independent of players. Query strings (?session=…) HIT the same object. hls.js 1.5.13 in headless Chrome: 1280x720 playing,
+  0 stalls, 0 errors, 6.9 s behind the live edge, 7.9 s behind the picture's capture time (PROGRAM-DATE-TIME = burned-in clock,
+  checked on a frame). With the site player's liveSyncDurationCount 4 expect ~10-11 s.
+- NOT switched: the site still hands viewers relay.ples-duse.org:8888 (another worker owns MANTRA_STREAM_PRIVATE; the switch is a
+  separate decision after the 13.12.2026 evening stream). The switch = relayHls() returns https://hls.mantraproduction.org/<path>/index.m3u8.
+- Terms: Cloudflare's Service-Specific Terms (CDN, updated 28.9.2026) say that, unless Enterprise, video must be served through the
+  paid services (Developer Platform, Images, Stream), or Cloudflare may limit or disable the CDN for the zone. This door serves video
+  through the plain CDN on a Free zone: OUTSIDE the terms. Compliant routes: Cloudflare Stream ($1 per 1,000 minutes delivered,
+  $5 per 1,000 minutes stored) or HLS pushed from the VM into R2 (Developer Platform; free egress). See LESSONS.
+- Install again: `sudo mantra-hls/install.sh` on the VM; stop: `sudo systemctl disable --now mantra-hls-tunnel mantra-hls-proxy`.

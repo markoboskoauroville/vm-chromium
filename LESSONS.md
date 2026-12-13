@@ -191,3 +191,18 @@
   holds pieces from 03:43 to 16:06 UTC (many streams in one folder); 27 pieces under 1 MB (reconnect fragments). Nothing was zero
   length. The new stream-rec-assemble avoids each: one file per stream, pieces deleted only after the Drive MD5 matches (they cannot be
   uploaded twice), every handled piece in state.json, a stream ends after GAP_MIN of silence, the file is decoded end to end.
+
+## 13.12.2026 mantra-hls: caching MediaMTX's HLS at Cloudflare
+- MediaMTX 1.21.3 HLS: first GET → 302 to ?cookieCheck=1 + Set-Cookie cookieCheck; second → 200 + Set-Cookie hlsSession; media
+  playlists without hlsSession → 401. The old ?session= URL parameter is gone (the 15.11 proxy looked for it). A shim keeps one
+  session and drops the cookies; everything it gives out is the same for everyone, so it caches.
+- Do not change hlsVariant/hlsSegmentDuration on the live relay to get "plain" HLS: the shim removes the LL lines instead, and the
+  segment length is the encoder's GOP anyway (2 s). MediaMTX untouched = existing paths untouched.
+- Cloudflare: .m3u8 is not cached without a Cache Rule; a rule with edge TTL "respect origin" honours s-maxage=1 on the Free plan
+  (HIT, then EXPIRED → refresh). Browser TTL "respect origin" in the rule keeps the zone's 4 h Browser Cache TTL off the playlists.
+- The tunnel's own catch-all 404 (no cache-control) was cached as HIT until the rules got status_code_ttl 400-599 = -1 (never store).
+- Smart Tiered Cache is what keeps origin fetches at one per piece when viewers sit behind many Cloudflare locations (15.11 lesson).
+- The Mac's SIM resolver failed one DNS lookup in ~6,000 requests: count it as the client's, not the door's.
+- ffmpeg drawtext: colons inside %{localtime} are hell inside systemd-run/ssh quoting; use a -filter_script file and %H.%M.%S.
+- Terms: serving video through the plain CDN on a non-Enterprise zone is outside Cloudflare's Service-Specific Terms (CDN section);
+  Stream or R2 are the compliant ways. Same caveat for lessons.markobosko.org.

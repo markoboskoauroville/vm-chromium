@@ -1,0 +1,19 @@
+[Unit]
+Description=chromium-vm: mantra-hls-proxy (127.0.0.1:18889): one MediaMTX session per stream, plain cacheable HLS for hls.mantraproduction.org
+After=santoshi-relay.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -I -u /opt/mantra-hls/hls_edge_proxy.py
+Restart=always
+RestartSec=3
+Nice=5
+CPUQuota=60%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target
