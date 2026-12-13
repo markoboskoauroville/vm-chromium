@@ -386,6 +386,6 @@ Marko: "I want a one-piece file for the whole stream. If it needs to go in multi
   gdrive:Mantra Stream Recordings/<date time> <title>/<date time> <title>.mp4 + "... report.json" → Drive size + MD5 compared → only then
   the pieces are deleted → POST to the site (admin shows "Recorded · Snimljeno: <link>, h:mm:ss, OK"). Switch off: nothing goes to Drive.
 - Proven 13.12.2026 on live-test-tmp: 90 s + 10 s off air + 90 s (SRT from the VM) → ONE file 180.67 s = 2 pieces summed, join copy,
-  largest video gap 0.033 s at the reconnect (135 s... audio 0.027 s), full decode OK, Drive MD5 OK, pieces deleted, admin line shown.
+  largest video gap in the whole file 0.033 s (one frame; the reconnect at 90.2 s is seamless), largest audio gap 0.027 s, full decode OK, Drive MD5 OK, pieces deleted, admin line shown.
   Checked again by hand from the Drive copy on the VM (rclone copyto /tmp, ffprobe, decode, packet gaps), deleted after.
 - Failed stream: state "failed" in the admin with the reason, pieces kept, not retried by itself (remove its id from state.json to retry).
