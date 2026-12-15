@@ -120,6 +120,7 @@ if shutil.which('ffmpeg'):
         got.append(w); return 'ok'
     R.ADAPTERS['groq_turbo'] = keep
     keys(['good'])
+    R.ENGINES['groq_turbo'] = ('other', 'Other'); R.Handler.store.set_keys({'other': ['good']}, False)     # an engine that is not passed through
     d = tempfile.mkdtemp(); n = 16000
     tone = b''.join(struct.pack('<h', int(9000 * __import__('math').sin(i * 0.05))) for i in range(n))
     w = b'RIFF' + struct.pack('<I', 36 + len(tone)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 16000, 32000, 2, 16) + b'data' + struct.pack('<I', len(tone)) + tone
@@ -132,6 +133,15 @@ if shutil.which('ffmpeg'):
     st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', open(d + '/a.m4a', 'rb').read(), {'Content-Type': 'audio/mp4'})
     assert j['state'] == 'done' and got[-1][:4] == b'RIFF' and abs(R.wav_seconds(got[-1]) - 1.0) < 0.2, j
     st, e = call('POST', '/jobs?engine=groq_turbo&lang=en', b'fLaC' + b'\0' * 500); assert st == 400, (st, e)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', d + '/a.wav', '-c:a', 'libopus', '-b:a', '16k', d + '/a.ogg'], check=True)
+    ogg = open(d + '/a.ogg', 'rb').read()
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', ogg, {'Content-Type': 'audio/ogg'})
+    assert j['state'] == 'done' and got[-1][:4] == b'RIFF' and abs(R.wav_seconds(got[-1]) - 1.0) < 0.2, j        # decoded for the others
+    R.ENGINES['groq_turbo'] = ('groq', 'Groq')                                                                  # (version 5) Groq: unchanged
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', ogg, {'Content-Type': 'audio/ogg', 'X-Audio-Seconds': '1.0'})
+    assert j['state'] == 'done' and got[-1] == ogg, j
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', open(d + '/a.flac', 'rb').read())
+    assert j['state'] == 'done' and got[-1][:4] == b'fLaC', j
     ok += 1
 else:
     print('test 9 skipped: no ffmpeg here')

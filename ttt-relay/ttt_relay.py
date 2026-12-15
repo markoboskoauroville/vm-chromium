@@ -27,8 +27,9 @@ user is the owner (`/etc/ttt-relay.conf` OWNER=...), or a caller with the token 
                                        -> {"id": "...", "state": "queued", ...}
                                        since version 4, both additive: &wait=N (at most 25) holds the answer until the job is
                                        finished or N s passed (one round trip for a short take; not finished = poll as before);
-                                       the body may also be FLAC or AAC in M4A (seen by its first bytes), decoded here by ffmpeg
-                                       to 16 kHz mono WAV before any engine sees it
+                                       since version 5 the body may also be Opus in Ogg, AAC in M4A or FLAC (seen by its first
+                                       bytes; header X-Audio-Seconds = its length): Groq gets that file unchanged, the other
+                                       engines the 16 kHz mono WAV ffmpeg decodes from it here
     GET  /jobs/ID?since=V&wait=20      long poll: answers as soon as the job's version is above V (or after wait s)
                                        {"id", "state": queued|sending|retry|done|failed|cancelled, "status", "text",
                                         "engine", "key", "attempt", "error", "version", "ms"}
@@ -44,7 +45,7 @@ import base64, hashlib, io, json, os, re, secrets, socket, subprocess, sys, temp
 import urllib.parse, urllib.request, uuid, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = 4          # 4 (15.12.2026): POST /jobs?wait=N answers with the finished job (one round trip), body may be FLAC or AAC/M4A (decoded here to the same 16 kHz WAV); additive, the old calls unchanged. 3 (28.11.2026): a plain HTTP 4xx fails at once (TTT EngineChain.permanent). 2 (15.11.2026): lang=auto for the Mac app Voice to Text (Mantra); additive, lang en/hr unchanged
+VERSION = 5          # 5 (15.12.2026, Marko: the small ffmpeg copy goes up): an Opus (Ogg), M4A or FLAC body goes to Groq UNCHANGED (its own file name and type); for the other engines it is decoded here to the 16 kHz WAV they always got. 4 (15.12.2026): POST /jobs?wait=N answers with the finished job (one round trip); additive, the old calls unchanged. 3 (28.11.2026): a plain HTTP 4xx fails at once (TTT EngineChain.permanent). 2 (15.11.2026): lang=auto for the Mac app Voice to Text (Mantra); additive, lang en/hr unchanged
 STATE_DIR = os.environ.get('TTT_RELAY_STATE', '/var/lib/ttt-relay')
 PORT = int(os.environ.get('TTT_RELAY_PORT', '8897'))
 MAX_RETRIES = 10
@@ -295,7 +296,8 @@ def groq(model):
             f['language'] = lang2(lang)
         if names:
             f['prompt'] = ', '.join(names)[:600]
-        body, ct = multipart(f, 'file', wav)
+        kind = audio_kind(wav)                                  # version 5: the small copy goes through as it came
+        body, ct = multipart(f, 'file', wav, filename='clip.' + kind, ctype=KINDS[kind])
         return js(send(bud, 'https://api.groq.com/openai/v1/audio/transcriptions', body,
                        {'Authorization': f'Bearer {k}', 'Content-Type': ct}))['text']
     return run
@@ -472,13 +474,23 @@ def wav_seconds(wav):
         return max(0.0, (len(wav) - 44) / 32000.0)
 
 
+KINDS = {'flac': 'audio/flac', 'ogg': 'audio/ogg', 'm4a': 'audio/mp4', 'wav': 'audio/wav'}
+PASS_THROUGH = {'groq'}      # rings whose provider takes Opus/M4A/FLAC as they are (proven with real calls, 15.12.2026)
+
+
+def audio_kind(body):
+    """flac | ogg | m4a by the first bytes; everything else is treated as the WAV it always was."""
+    return 'flac' if body[:4] == b'fLaC' else 'ogg' if body[:4] == b'OggS' else 'm4a' if body[4:8] == b'ftyp' else 'wav'
+
+
 def to_wav(body):
     """The 16 kHz mono WAV every adapter expects. A WAV passes untouched (TTT, the Mac before v81); FLAC and M4A/AAC
     (version 4, a smaller upload on a slow line) are decoded by ffmpeg. Raises ValueError when it cannot be decoded."""
-    if body[:4] == b'RIFF' or not (body[:4] == b'fLaC' or body[4:8] == b'ftyp'):
+    k = audio_kind(body)
+    if k == 'wav':
         return body
     with tempfile.TemporaryDirectory() as d:
-        src = os.path.join(d, 'in.flac' if body[:4] == b'fLaC' else 'in.m4a'); dst = os.path.join(d, 'out.wav')
+        src = os.path.join(d, 'in.' + k); dst = os.path.join(d, 'out.wav')
         with open(src, 'wb') as f:
             f.write(body)
         try:
@@ -502,8 +514,9 @@ class Job:
     jobs = {}
     lock = threading.Lock()
 
-    def __init__(self, engine, lang, names, wav):
+    def __init__(self, engine, lang, names, wav, seconds=None):
         self.id = uuid.uuid4().hex[:12]; self.engine = engine; self.lang = lang; self.names = names; self.wav = wav
+        self.seconds = seconds                                  # given by the caller for a compressed body (version 5)
         self.created = time.time(); self.state = 'queued'; self.status = 'Frankfurt: queued'; self.text = None
         self.error = None; self.key = None; self.key_label = None; self.attempt = 0; self.version = 1; self.ms = None
         self.cancelled = False; self.cv = threading.Condition()
@@ -563,7 +576,7 @@ def permanent(msg):
 
 def run_job(store, job):
     ring, label = ENGINES[job.engine]
-    sec = wav_seconds(job.wav)
+    sec = job.seconds if job.seconds else wav_seconds(job.wav)
     t0 = time.time()
     result = 'failed'
     try:
@@ -745,8 +758,17 @@ class Handler(BaseHTTPRequestHandler):
                 wav = self.body()
                 if len(wav) < 100:
                     return self.answer(400, {'error': 'no audio'})
-                wav = to_wav(wav)                              # version 4: FLAC / M4A become the same WAV; a WAV is untouched
-                job = Job(engine, lang, names, wav)
+                seconds = None
+                if audio_kind(wav) != 'wav':
+                    try:
+                        seconds = min(4 * 3600.0, max(0.0, float(self.headers.get('X-Audio-Seconds') or 0))) or None
+                    except ValueError:
+                        seconds = None
+                    if ENGINES[engine][0] not in PASS_THROUGH:
+                        wav = to_wav(wav); seconds = None      # the engines that always got a WAV still get one
+                    elif seconds is None:
+                        seconds = wav_seconds(to_wav(wav))     # no length given: measured once, the file still goes unchanged
+                job = Job(engine, lang, names, wav, seconds)
                 with Job.lock:
                     Job.jobs[job.id] = job
                 threading.Thread(target=run_job, args=(self.store, job), daemon=True).start()
