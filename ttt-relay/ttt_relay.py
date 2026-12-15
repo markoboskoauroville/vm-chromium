@@ -25,6 +25,10 @@ user is the owner (`/etc/ttt-relay.conf` OWNER=...), or a caller with the token 
                                        write only: keys can never be read back
     POST /jobs?engine=groq_v3&lang=hr  (lang hr | en | auto; auto since version 2) body = the 16 kHz mono WAV; header X-TTT-Names = base64(JSON list of names)
                                        -> {"id": "...", "state": "queued", ...}
+                                       since version 4, both additive: &wait=N (at most 25) holds the answer until the job is
+                                       finished or N s passed (one round trip for a short take; not finished = poll as before);
+                                       the body may also be FLAC or AAC in M4A (seen by its first bytes), decoded here by ffmpeg
+                                       to 16 kHz mono WAV before any engine sees it
     GET  /jobs/ID?since=V&wait=20      long poll: answers as soon as the job's version is above V (or after wait s)
                                        {"id", "state": queued|sending|retry|done|failed|cancelled, "status", "text",
                                         "engine", "key", "attempt", "error", "version", "ms"}
@@ -40,7 +44,7 @@ import base64, hashlib, io, json, os, re, secrets, socket, subprocess, sys, temp
 import urllib.parse, urllib.request, uuid, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = 3          # 3 (28.11.2026): a plain HTTP 4xx fails at once (TTT EngineChain.permanent). 2 (15.11.2026): lang=auto for the Mac app Voice to Text (Mantra); additive, lang en/hr unchanged
+VERSION = 4          # 4 (15.12.2026): POST /jobs?wait=N answers with the finished job (one round trip), body may be FLAC or AAC/M4A (decoded here to the same 16 kHz WAV); additive, the old calls unchanged. 3 (28.11.2026): a plain HTTP 4xx fails at once (TTT EngineChain.permanent). 2 (15.11.2026): lang=auto for the Mac app Voice to Text (Mantra); additive, lang en/hr unchanged
 STATE_DIR = os.environ.get('TTT_RELAY_STATE', '/var/lib/ttt-relay')
 PORT = int(os.environ.get('TTT_RELAY_PORT', '8897'))
 MAX_RETRIES = 10
@@ -468,6 +472,32 @@ def wav_seconds(wav):
         return max(0.0, (len(wav) - 44) / 32000.0)
 
 
+def to_wav(body):
+    """The 16 kHz mono WAV every adapter expects. A WAV passes untouched (TTT, the Mac before v81); FLAC and M4A/AAC
+    (version 4, a smaller upload on a slow line) are decoded by ffmpeg. Raises ValueError when it cannot be decoded."""
+    if body[:4] == b'RIFF' or not (body[:4] == b'fLaC' or body[4:8] == b'ftyp'):
+        return body
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, 'in.flac' if body[:4] == b'fLaC' else 'in.m4a'); dst = os.path.join(d, 'out.wav')
+        with open(src, 'wb') as f:
+            f.write(body)
+        try:
+            r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', dst],
+                               capture_output=True, timeout=60)
+            if r.returncode != 0:
+                raise ValueError('cannot decode the audio')
+            with open(dst, 'rb') as f:
+                wav = f.read()
+        except (OSError, subprocess.TimeoutExpired):
+            raise ValueError('cannot decode the audio')
+    if len(wav) < 100:
+        raise ValueError('cannot decode the audio')
+    return wav
+
+
+FINAL = ('done', 'failed', 'cancelled')
+
+
 class Job:
     jobs = {}
     lock = threading.Lock()
@@ -507,6 +537,11 @@ class Job:
     def wait(self, since, seconds):
         with self.cv:
             self.cv.wait_for(lambda: self.version > since, timeout=seconds)
+        return self.view()
+
+    def wait_final(self, seconds):
+        with self.cv:
+            self.cv.wait_for(lambda: self.state in FINAL, timeout=seconds)
         return self.view()
 
     def cancel(self):
@@ -710,11 +745,16 @@ class Handler(BaseHTTPRequestHandler):
                 wav = self.body()
                 if len(wav) < 100:
                     return self.answer(400, {'error': 'no audio'})
+                wav = to_wav(wav)                              # version 4: FLAC / M4A become the same WAV; a WAV is untouched
                 job = Job(engine, lang, names, wav)
                 with Job.lock:
                     Job.jobs[job.id] = job
                 threading.Thread(target=run_job, args=(self.store, job), daemon=True).start()
-                return self.answer(200, job.view())
+                try:
+                    hold = min(25.0, max(0.0, float(q.get('wait', '0') or 0)))
+                except ValueError:
+                    hold = 0.0
+                return self.answer(200, job.wait_final(hold) if hold > 0 else job.view())
             if len(parts) == 3 and parts[0] == 'jobs' and parts[2] == 'cancel':
                 job = Job.jobs.get(parts[1])
                 if not job:

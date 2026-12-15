@@ -101,10 +101,44 @@ ok += 1
 st, e = call('POST', '/jobs?engine=parakeet&lang=hr', wav())
 assert st == 400, e
 ok += 1
+# 8. (version 4) POST with wait: the finished job in ONE answer; without wait the old answer (queued or sending) as before.
+keys(['good']); R.Handler.store.rest.clear(); R.Handler.store.cursor['groq'] = 0
+st, j = call('POST', '/jobs?engine=groq_v3&lang=en&wait=10', wav())
+assert st == 200 and j['state'] == 'done' and j['text'] == 'text via good en 0' and j['ms'] is not None, j
+st, j = call('POST', '/jobs?engine=groq_v3&lang=en', wav())
+assert st == 200 and 'id' in j and 'state' in j, j
+keys(['slow']); t = time.time()
+st, j = call('POST', '/jobs?engine=groq_v3&lang=en&wait=0.3', wav())          # not finished in time: answered anyway, then polled
+assert st == 200 and j['state'] in ('queued', 'sending') and time.time() - t < 2, j
+call('POST', f'/jobs/{j["id"]}/cancel')
+ok += 1
+# 9. (version 4) FLAC and M4A bodies reach the engine as the same 16 kHz WAV; a WAV is passed untouched; rubbish is refused.
+import shutil, subprocess
+if shutil.which('ffmpeg'):
+    got = []
+    def keep(bud, k, w, lang, names):
+        got.append(w); return 'ok'
+    R.ADAPTERS['groq_turbo'] = keep
+    keys(['good'])
+    d = tempfile.mkdtemp(); n = 16000
+    tone = b''.join(struct.pack('<h', int(9000 * __import__('math').sin(i * 0.05))) for i in range(n))
+    w = b'RIFF' + struct.pack('<I', 36 + len(tone)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 16000, 32000, 2, 16) + b'data' + struct.pack('<I', len(tone)) + tone
+    open(d + '/a.wav', 'wb').write(w)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', d + '/a.wav', d + '/a.flac'], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', d + '/a.wav', '-c:a', 'aac', '-b:a', '32k', d + '/a.m4a'], check=True)
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', w); assert j['state'] == 'done' and got[-1] == w, j
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', open(d + '/a.flac', 'rb').read(), {'Content-Type': 'audio/flac'})
+    assert j['state'] == 'done' and got[-1][:4] == b'RIFF' and got[-1][-len(tone):] == tone, (j, len(got[-1]))     # lossless: the same samples
+    st, j = call('POST', '/jobs?engine=groq_turbo&lang=en&wait=10', open(d + '/a.m4a', 'rb').read(), {'Content-Type': 'audio/mp4'})
+    assert j['state'] == 'done' and got[-1][:4] == b'RIFF' and abs(R.wav_seconds(got[-1]) - 1.0) < 0.2, j
+    st, e = call('POST', '/jobs?engine=groq_turbo&lang=en', b'fLaC' + b'\0' * 500); assert st == 400, (st, e)
+    ok += 1
+else:
+    print('test 9 skipped: no ffmpeg here')
 # 7. no access without owner/token when not open.
 R.Handler.open_access = False
 st, e = call('GET', '/status'); assert st == 403, (st, e)
 st, e = call('GET', '/status', headers={'X-Mantra-Token': R.relay_token()}); assert st == 200, (st, e)
 st, e = call('GET', '/health'); assert st == 200
 ok += 1
-print(f'ttt-relay: {ok}/7 tests passed')
+print(f'ttt-relay: {ok}/9 tests passed')
