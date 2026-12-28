@@ -27,7 +27,7 @@ def cdp_open(path, method=None, timeout=5):
         except urllib.error.URLError:
             if i == len(order) - 1: raise
 DOWNLOADS = os.path.expanduser('~/Downloads'); os.makedirs(DOWNLOADS, exist_ok=True)
-VERSION = 12
+VERSION = 13
 ENV = dict(os.environ, DISPLAY=DISPLAY)
 
 def run(cmd, data=None, timeout=15):
@@ -279,6 +279,135 @@ def paste_text(a):
     run(['xdotool', 'key', '--clearmodifiers', keys])
     return {'keys': keys, 'chars': len(t)}
 
+# ---- the open applications (v13, Marko, 28.12.2026: "close all applications there using API door from Remote Viewing") --
+# An application = a program with a normal or dialog window on the desktop. The desktop's own programs (window manager,
+# panel, status bar: the main processes of vmctl's CORE services) and this agent are never listed and never closed.
+import re, signal
+REGISTRY = '/etc/chromium-vm/services.json'
+UENV = dict(ENV, XDG_RUNTIME_DIR=f'/run/user/{os.getuid()}', DBUS_SESSION_BUS_ADDRESS=f'unix:path=/run/user/{os.getuid()}/bus')
+close_lock = threading.Lock()
+
+def window_pids(wids):
+    """The process behind each window, asked of the X server itself (XRes): old programs set no _NET_WM_PID."""
+    from Xlib import display
+    from Xlib.ext import res
+    d, out = display.Display(DISPLAY), {}
+    try:
+        for w in wids:
+            for v in d.res_query_client_ids([{'client': int(w, 16), 'mask': res.LocalClientPIDMask}]).ids:
+                if v.value: out[w] = int(v.value[0])
+    finally: d.close()
+    return out
+
+def proc_start(pid):
+    """The start time of a living process, None when it is gone: the same pid with another start is another program."""
+    try: f = open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()
+    except OSError: return None
+    return None if f[0] == 'Z' else f[19]
+
+def ancestors(pid):
+    out = []
+    while pid > 1 and pid not in out:
+        out.append(pid)
+        try: pid = int(open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()[1])
+        except OSError: break
+    return out
+
+def services():
+    r = json.load(open(REGISTRY)); return r['services'] if isinstance(r, dict) else r
+
+def main_pids(s):
+    if not s.get('units'): return set()
+    cmd = ['systemctl'] + (['--user'] if s.get('kind') == 'user' else []) + ['show', '-p', 'MainPID', '--value'] + s['units']
+    out = subprocess.run(cmd, capture_output=True, text=True, env=UENV, timeout=15).stdout
+    return {int(v) for v in out.split() if v.isdigit() and v != '0'}
+
+def service_of(pid, optional):
+    """The optional vmctl service that holds a program open (and would start it again), by its main process or its probe."""
+    up = set(ancestors(pid))
+    for s, mains in optional:
+        if mains & up: return s['name']
+        if s.get('probe', '').startswith('pgrep ') and str(pid) in run(['sh', '-c', s['probe']]).decode().split(): return s['name']
+    return None
+
+def apps(a=None):
+    root = run(['xprop', '-root', '_NET_CLIENT_LIST']).decode()
+    if '_NET_CLIENT_LIST(WINDOW)' not in root: raise RuntimeError('the desktop gives no window list')
+    wids = re.findall(r'0x[0-9a-f]+', root)
+    pids, reg, found = window_pids(wids), services(), {}
+    protected = {os.getpid()}.union(*[main_pids(s) for s in reg if s.get('core')])
+    optional = [(s, main_pids(s)) for s in reg if not s.get('core') and s.get('kind') in ('systemd', 'user')]
+    for w in wids:
+        p = run(['xprop', '-id', w, '_NET_WM_WINDOW_TYPE', 'WM_CLASS', '_NET_WM_NAME', 'WM_NAME']).decode(errors='replace')
+        kind = re.search(r'_NET_WM_WINDOW_TYPE\(ATOM\) = (.*)', p)
+        if kind and not re.search(r'_TYPE_(NORMAL|DIALOG|UTILITY)\b', kind.group(1)): continue
+        pid = pids.get(w)
+        if not pid or pid in protected: continue
+        cls = re.search(r'WM_CLASS\(\w+\) = .*"([^"\n]*)"', p)
+        title = re.search(r'_NET_WM_NAME\(\w+\) = "(.*)"', p) or re.search(r'WM_NAME\(\w+\) = "(.*)"', p)
+        e = found.setdefault(pid, {'name': cls.group(1) if cls else '?', 'pid': pid, 'titles': [], 'windows': [],
+                                   'service': service_of(pid, optional) if pid not in found else None})
+        e['titles'].append(title.group(1) if title else ''); e['windows'].append(w)
+    return list(found.values())
+
+def close_politely(app):
+    """The window's close request. Chrome with DevTools is asked to quit as a whole instead: window by window, only its
+    last window would be in the session it opens again."""
+    try: cmd = open(f"/proc/{app['pid']}/cmdline").read()
+    except OSError: return
+    if '--remote-debugging-port=9222' in cmd:
+        try: browser_call('Browser.close', {}); return
+        except Exception: pass                     # no answer (or it quit before answering): the windows are asked below
+    for w in app['windows']: run(['wmctrl', '-i', '-c', w])
+
+def close_apps(todo):
+    """Closes these applications: the service that would start one again is switched off (vmctl; it refuses CORE), then the
+    close request, then after 10 s a kill for what is still there."""
+    with close_lock:
+        born = {e['pid']: proc_start(e['pid']) for e in todo}
+        alive = lambda e: born[e['pid']] is not None and proc_start(e['pid']) == born[e['pid']]
+        how, errors, stopped = {e['pid']: 'asked' for e in todo}, [], []
+        for name in sorted({e['service'] for e in todo if e['service']}):
+            r = subprocess.run(['vmctl', 'stop', name], capture_output=True, text=True, env=UENV, timeout=120)
+            if r.returncode: errors.append(f'vmctl stop {name}: {(r.stderr or r.stdout).strip()[-200:]}')
+            else: stopped.append(name)
+        for e in todo:
+            if alive(e): close_politely(e)
+        def wait(sec):
+            end = time.time() + sec
+            while time.time() < end and any(alive(e) for e in todo): time.sleep(0.3)
+        wait(10)
+        for sig, sec in ((signal.SIGTERM, 5), (signal.SIGKILL, 3)):
+            for e in todo:
+                if alive(e):
+                    how[e['pid']] = 'killed'
+                    try: os.kill(e['pid'], sig)
+                    except OSError as x: errors.append(f"kill {e['pid']}: {x}")
+            wait(sec)
+        time.sleep(1)
+        return {'closed': [dict(e, how=how[e['pid']]) for e in todo if not alive(e)], 'left': apps(),
+                'services_stopped': stopped, 'errors': errors}
+
+def close_one(a):
+    e = [e for e in apps() if e['pid'] == int(a['pid'])]
+    if not e: raise ValueError(f"no open application with pid {a['pid']}; see apps")
+    return close_apps(e)
+
+APP_SERVICES = ('chrome', 'firefox')
+def open_app(a):
+    """Brings a closed application back (its vmctl service). "message" is a small text window, its own program outside this
+    agent's service, for a note on the screen or a test."""
+    name = a['name']
+    if name == 'message':
+        subprocess.run(['systemd-run', '--user', '--collect', '-q', f'--setenv=DISPLAY={DISPLAY}', 'xmessage',
+                        '-timeout', str(int(a.get('seconds', 60))), str(a.get('text', 'Remote Viewing'))],
+                       check=True, env=UENV, timeout=15)
+        return {'opened': name}
+    if name not in APP_SERVICES: raise ValueError(f"name must be one of {', '.join(APP_SERVICES)}, message")
+    r = subprocess.run(['vmctl', 'start', name], capture_output=True, text=True, env=UENV, timeout=150)
+    if r.returncode: raise RuntimeError(f'vmctl start {name}: {(r.stderr or r.stdout).strip()[-200:]}')
+    return {'opened': name}
+
 # ---- actions ---------------------------------------------------------------------------------------------------
 def screen_modes(a):
     """The screen sizes Xvnc offers (xrandr), biggest first, and the current one (Marko, 5.11.2026: "remote session
@@ -298,6 +427,10 @@ def screen_modes(a):
 
 
 ACTIONS = {
+  'apps':      ('the open applications of the desktop: name, pid, window titles, the vmctl service that holds it open', {}, apps),
+  'close':     ('closes one application: close request first, a kill only after 10 s', {'pid': 'int'}, close_one),
+  'close_all': ('closes every open application the same way; the desktop, CORE services and this agent stay', {}, lambda a: close_apps(apps())),
+  'open_app':  ('opens chrome or firefox (its vmctl service), or a small message window', {'name': 'chrome | firefox | message', 'text': 'str, message only', 'seconds': 'int, message only, default 60'}, open_app),
   'screen_modes': ('the screen sizes the VM display offers (xrandr) and the current one', {}, screen_modes),
   'clip_get':  ('the VM clipboard as text', {}, lambda a: run(['xclip', '-selection', 'clipboard', '-o']).decode(errors='replace')),
   'clip_set':  ('puts text on the VM clipboard', {'text': 'str'},

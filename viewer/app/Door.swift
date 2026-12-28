@@ -22,6 +22,10 @@ final class Door {
         ("pointer", "sends a pointer event to the connected machine (picture pixels): x, y, buttons (bit 0 = left)", ["x": "int", "y": "int", "buttons": "int"]),
         ("key", "sends one key event to the connected machine (X keysym), down true/false", ["keysym": "int", "down": "bool"]),
         ("share", "Share this Mac (VNC, port 5901): on true/false switches it; always answers on, listening, viewers, password, permissions; new_password true makes a new password; password <any> sets his own (one character is fine, empty = no password)", ["on": "bool", "new_password": "bool", "password": "str"]),
+        ("apps", "the open applications of the VM's desktop: name, pid, window titles, and the vmctl service that holds one open", [:]),
+        ("close", "closes one application of the VM (pid from apps): the close request first, a kill only after 10 s", ["pid": "int"]),
+        ("close_all", "closes every open application of the VM the same way and answers closed, left, services_stopped; the desktop and the CORE services stay", [:]),
+        ("open", "opens an application of the VM again: chrome or firefox (its vmctl service), or message = a small text window", ["name": "str", "text": "str", "seconds": "int"]),
         ("fetch_downloads", "fetches new VM downloads into ~/Downloads/Chromium Downloads now", [:]),
     ]
 
@@ -119,6 +123,11 @@ final class Door {
                                                "viewers": srv.clientCount, "password": Share.password, "error": srv.lastError,
                                                "screen_recording": Share.screenAllowed, "accessibility": Share.inputAllowed,
                                                "target": "\(Target.name) \(Target.host):\(Target.port)"]])
+        case "apps", "close", "close_all", "open":   // v47: carried out on the VM by vm-agent
+            let action = String(path.dropFirst(5))
+            app.agent.call(action == "open" ? "open_app" : action, args, timeout: 300) { r, e in
+                if let r { reply(200, ["ok": true, "result": r]) } else { reply(502, ["ok": false, "error": e ?? "error"]) }
+            }
         case "fetch_downloads":
             app.fetchDownloads(); reply(200, ["ok": true, "result": "fetching"])
         case "send_file":

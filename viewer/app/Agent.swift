@@ -20,10 +20,11 @@ final class Agent: NSObject, URLSessionTaskDelegate {
     }
 
     /// POST /api/<action>: calls back on the main queue with the result or an error sentence.
-    func call(_ action: String, _ args: [String: Any] = [:], done: @escaping (Any?, String?) -> Void) {
+    func call(_ action: String, _ args: [String: Any] = [:], timeout: TimeInterval = 20, done: @escaping (Any?, String?) -> Void) {
         guard Agent.enabled else { return DispatchQueue.main.async { done(nil, "no vm-agent on this machine") } }
         let body = try? JSONSerialization.data(withJSONObject: args)
-        session.dataTask(with: request("api/" + action, body: body)) { d, _, e in
+        var r = request("api/" + action, body: body); r.timeoutInterval = timeout
+        session.dataTask(with: r) { d, _, e in
             guard let d, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
                 return done(nil, e?.localizedDescription ?? "no answer from vm-agent") }
             if j["ok"] as? Bool == true { done(j["result"], nil) } else { done(nil, j["error"] as? String ?? "error") }

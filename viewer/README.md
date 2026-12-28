@@ -1,6 +1,6 @@
 # Remote Viewing (Mantra)
 
-The Mac's window onto chromium-vm (Oracle Cloud, Tailscale 100.102.86.30). v46: the menu-bar mark ⌖ rests in the kit orange #e9853b (test: `viewer/tests/bar_colour_test.py`, on the built app). Swift, no Xcode: `./build.sh` builds,
+The Mac's window onto chromium-vm (Oracle Cloud, Tailscale 100.102.86.30). v47: the door lists, closes and opens the VM's applications (test: `viewer/tests/close_all.sh --one`). v46: the menu-bar mark ⌖ rests in the kit orange #e9853b (test: `viewer/tests/bar_colour_test.py`, on the built app). Swift, no Xcode: `./build.sh` builds,
 signs "Mantra Apps", installs in /Applications and quits the running copy. Star: folder Mac, row `chromiumvm`.
 
 - **Screen:** own RFB 3.8 client (VncAuth, ZRLE / CopyRect / Raw). The VM follows the window size
@@ -30,6 +30,17 @@ signs "Mantra Apps", installs in /Applications and quits the running copy. Star:
 - **Drag and drop:** Mac files dropped on the window go to ~/Downloads on the VM (vm-agent PUT), progress in the top row.
 - **Remote door:** 127.0.0.1:8962 (MANTRA_PORTS `chromium-vm`): `/health`, `/api`, `POST /api/status|show|fullscreen|
   reconnect|send_file|push_clipboard`.
+  v47, carried out on the VM by vm-agent v13 (its actions `apps`, `close`, `close_all`, `open_app`):
+
+  | Call | Does |
+  |---|---|
+  | `POST /api/apps` | the open applications: name, pid, window titles, `service` (the vmctl service that holds it open) |
+  | `POST /api/close {"pid": N}` | closes one: its service off, the close request, after 10 s a kill |
+  | `POST /api/close_all` | closes all of them; answers `closed`, `left`, `services_stopped`, `errors` |
+  | `POST /api/open {"name": "chrome"}` | starts `chrome` or `firefox` again (`message` = a small text window) |
+
+  Closing Firefox stops the vmctl service `firefox`, so the WhatsApp door :8879 is off until it is opened again.
+  The window manager, the panel, the status bar, vmctl's CORE services and the agent are never listed or closed.
 - **Keys it reads:** ~/Downloads/API/chromium-vm-vnc.txt (VNC password) and chromium-vm-agent.txt (agent token).
 
 ## v21–v25 (5.11.2026)
