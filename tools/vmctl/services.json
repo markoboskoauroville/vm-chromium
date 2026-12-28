@@ -393,6 +393,15 @@
     "lessons-tunnel.service",
     "lessons-encode.service"
    ]
+  },
+  {
+   "name": "handywriter",
+   "short": "HWRITER",
+   "title": "HandyWriter (:8898 Tailscale, speech to text with Handys engine; repo HANDYWRITER_PRIVATE)",
+   "kind": "systemd",
+   "units": [
+    "handywriter.service"
+   ]
   }
  ]
 }
