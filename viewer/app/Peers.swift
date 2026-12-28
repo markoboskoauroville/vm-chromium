@@ -73,6 +73,36 @@ enum PeerLogin {
     }
 }
 
+/// the menu-bar mark, drawn from one place so the test reads the colour really drawn
+enum BarMark {
+    static let rest = NSColor(srgbRed: 0xe9 / 255.0, green: 0x85 / 255.0, blue: 0x3b / 255.0, alpha: 1)   // the kit orange
+
+    static func title() -> NSAttributedString {
+        NSAttributedString(string: "⌖", attributes: [.font: NSFont.menuBarFont(ofSize: 0), .foregroundColor: rest])
+    }
+
+    /// For tests/bar_colour_test.py: draws the mark into a bitmap and returns the colour of the most solid pixel.
+    static func drawnColour() -> String {
+        let t = title()
+        let w = Int(t.size().width.rounded(.up)) * 4, h = Int(t.size().height.rounded(.up)) * 4
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return "no bitmap" }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        ctx.cgContext.scaleBy(x: 4, y: 4)
+        t.draw(at: .zero)
+        NSGraphicsContext.restoreGraphicsState()
+        var best: NSColor?
+        for x in 0..<w { for y in 0..<h {
+            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > (best?.alphaComponent ?? 0.5) { best = c }
+        } }
+        guard let c = best else { return "nothing drawn" }
+        return String(format: "#%02x%02x%02x", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
+}
+
 final class PeersMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
@@ -83,7 +113,7 @@ final class PeersMenu: NSObject, NSMenuDelegate {
     init(app: App) {
         self.app = app
         super.init()
-        item.button?.title = "⌖"
+        item.button?.attributedTitle = BarMark.title()
         item.button?.toolTip = "\(APP_NAME): Tailscale machines"
         menu.delegate = self
         item.menu = menu

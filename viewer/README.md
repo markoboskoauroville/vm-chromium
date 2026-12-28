@@ -1,6 +1,6 @@
 # Remote Viewing (Mantra)
 
-The Mac's window onto chromium-vm (Oracle Cloud, Tailscale 100.102.86.30). Swift, no Xcode: `./build.sh` builds,
+The Mac's window onto chromium-vm (Oracle Cloud, Tailscale 100.102.86.30). v46: the menu-bar mark ⌖ rests in the kit orange #e9853b (test: `viewer/tests/bar_colour_test.py`, on the built app). Swift, no Xcode: `./build.sh` builds,
 signs "Mantra Apps", installs in /Applications and quits the running copy. Star: folder Mac, row `chromiumvm`.
 
 - **Screen:** own RFB 3.8 client (VncAuth, ZRLE / CopyRect / Raw). The VM follows the window size

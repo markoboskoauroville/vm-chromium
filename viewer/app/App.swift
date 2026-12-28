@@ -5,7 +5,7 @@
 import AppKit
 import Security
 
-let VERSION = 45
+let VERSION = 46
 let APP_NAME = "Remote Viewing (Mantra)"
 let VNC_HOST = Agent.host, VNC_PORT = 5901
 
@@ -19,7 +19,10 @@ final class VMWindow: NSWindow {
 
 @main
 final class App: NSObject, NSApplicationDelegate, RFBDelegate, NSWindowDelegate {
-    static func main() { let a = NSApplication.shared; let d = App(); a.delegate = d; a.run() }
+    static func main() {
+        if CommandLine.arguments.contains("--print-bar-colour") { print(BarMark.drawnColour()); exit(0) }
+        let a = NSApplication.shared; let d = App(); a.delegate = d; a.run()
+    }
 
     var window: VMWindow!
     var frameBeforeZoom: NSRect?
