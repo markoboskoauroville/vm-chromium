@@ -348,3 +348,9 @@ Made in MAI Labs (account marko.bosko@gmail.com): room + setup with MAI-Image-2.
 
 **Status:** saved first.
 **Status (6.12.2026, 08:48 UTC):** done. `desktop/chromium-vm-reaper.py` no longer stops any Pixel container: a running phone runs until someone stops it by hand (dock, Pixel bar, `vmctl stop`). The reaper only refreshes its use mark. Mirrors (scrcpy windows) nobody looks at still close after 20 min; the phone behind them keeps running. Deployed to /usr/local/lib/chromium-vm/; /etc/chromium-vm-reaper.conf now CVM_REAPER_KEEP_PHONES=1,2 as a second guard. Tested: Pixel 1 use mark set 60 min old, KEEP empty, reaper run: phone stayed up. Cause: at 08:32 UTC the reaper stopped Pixel 1 in the middle of Instagram publishing over adb (adb use leaves no use mark).
+
+## 28.12.2026: HandyWriter's admin window on the dock (his order of 06:32, through S1; done by the HandyWriter worker on this VM)
+
+> create also Flask app and give its own window there in the windows down there, default windows, which is admin for Handy, where I can generate API codes and give it to the friends, or reset or delete ...
+
+**Status (28.12.2026, 10:2x UTC):** done. An eighth tile **HandyWriter** in the dock opens the window 'HandyWriter admin' (`/opt/handywriter/handywriter-admin`, repo HANDYWRITER_PRIVATE). For it the smallest tile went from 110 to 90 px (97 px at a 1512 px screen), for every tile, and words too wide for a tile shrink instead of running into the next one. Restarted: the dock only. Tested on the screen: each of the eight tiles clicked, each opened its window. The files from before lie beside the installed ones as `*.2026-12-28`.

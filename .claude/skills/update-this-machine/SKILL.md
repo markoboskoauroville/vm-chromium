@@ -117,3 +117,7 @@ the screen through the viewer: keep pointer moves short and put the pointer back
   (claude-pixels) replaced Claude app | Claude Code | Pixel 7; phone windows have the phone's exact shape, no bars.
 - 7.11.2026: layout **Claude Code | Pixel 1 | Pixel 2** (code-pixels), the copy of claude-pixels with Claude Code. Deployed: dock + snap.
 - 6.12.2026: the **idle reaper never stops a Pixel** (Marko: "When it's running, it's just running non-stop"). Only unwatched mirrors close. Deployed: reaper only.
+- 28.12.2026: eighth dock tile **HandyWriter** (window class VMHandyWriter, HandyWriter's admin page); **the smallest tile is 90 px, no more 110**
+  (97 px at 1512), words shrink to fit. Before-files: `/usr/local/lib/chromium-vm/*.2026-12-28`. Deployed: dock + snap.
+- 28.12.2026: the dock at Marko's 1512x916 with no viewer connected: `xrandr --fb 1512x916` (it prints an error and still does it), picture, then
+  `xrandr --fb 2560x1386 --output VNC-0 --mode 2560x1386` (the size it had). Xvnc refuses `xrandr --newmode`.

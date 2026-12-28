@@ -72,6 +72,7 @@ installed with `sudo ./desktop/install.sh`; services chromium-vm-claude-code, ch
   Claude app | Chrome, 3 refreshes a second while shown; click = that program to the front) and, after a divider, three
   layout displays (click = all programs arranged that way): **Halves** (Claude Code | Chrome), **Thirds** (Claude
   Code | Claude | Chrome), **Chrome + 2** (Chrome two thirds, Claude Code top right, Claude bottom right).
+  Since 28.12.2026 eight program tiles, the last one **HandyWriter** (its admin window); the smallest tile is 90 px (was 110).
 
 | Mac key (through the viewer v5) | arrives on the VM as | does |
 |---|---|---|

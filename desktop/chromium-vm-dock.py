@@ -37,6 +37,8 @@ APPS = [   # (label, test on WM_CLASS (instance, class) and the window title, ho
     ('Firefox',     lambda i, c, t: c == 'VMFirefox', None),
     # 14.11.2026 (Marko: "add the Brave browser to my virtual machine"): Brave = the YouTube browser, own profile ~/.config/vm-brave
     ('Brave',       lambda i, c, t: c == 'VMBrave', None),
+    # 28.12.2026 (Marko: "give its own window there in the windows down there ... which is admin for Handy"): HandyWriter's admin page
+    ('HandyWriter', lambda i, c, t: c == 'VMHandyWriter', None),
 ]
 NA = len(APPS)
 BAR_H = 22            # the status bar's band; the dock sits above it
@@ -57,8 +59,8 @@ LAYOUTS = [   # Marko, 5.11.2026: only these four, 40 | 60, Claude Code or Claud
 ]
 NT = NA + len(LAYOUTS)      # tiles: the three programs, then the layouts
 SNAP = '/usr/local/lib/chromium-vm/chromium-vm-snap'
-SNAP_NAMES = ['code', 'claude', 'chrome', 'pixel', 'pixel2', 'firefox', 'brave']       # the snap tool's names of APPS, in the same order
-COLOURS = [(0.85, 0.47, 0.34), (0.55, 0.45, 0.85), (0.30, 0.62, 0.90), (0.36, 0.75, 0.45), (0.90, 0.72, 0.25), (0.95, 0.45, 0.15), (0.98, 0.35, 0.18)]   # Claude Code, Claude app, Chrome, Pixel 1, Pixel 2, Firefox, Brave
+SNAP_NAMES = ['code', 'claude', 'chrome', 'pixel', 'pixel2', 'firefox', 'brave', 'handywriter']       # the snap tool's names of APPS, in the same order
+COLOURS = [(0.85, 0.47, 0.34), (0.55, 0.45, 0.85), (0.30, 0.62, 0.90), (0.36, 0.75, 0.45), (0.90, 0.72, 0.25), (0.95, 0.45, 0.15), (0.98, 0.35, 0.18), (0.91, 0.52, 0.23)]   # Claude Code, Claude app, Chrome, Pixel 1, Pixel 2, Firefox, Brave, HandyWriter
 REFRESH_MS = 330      # thumbnails while the dock is up
 
 # 9.11.2026 (Marko: "it just closes it and puts that application down there in the dock, and I can start it again"):
@@ -147,7 +149,7 @@ class Dock(Gtk.Window):
     # ---- geometry ----------------------------------------------------------------------------------------------
     def layout(self):
         sc = Gdk.Screen.get_default(); self.sw, self.sh = sc.get_width(), sc.get_height()
-        self.tw = int(max(110, min(240, (self.sw * 0.92 - 2 * PAD - (NT - 1) * GAP - SEP) / NT)))
+        self.tw = int(max(90, min(240, (self.sw * 0.92 - 2 * PAD - (NT - 1) * GAP - SEP) / NT)))
         self.th = int(self.tw * self.sh / max(1, self.sw))
         self.w = PAD * 2 + NT * self.tw + (NT - 1) * GAP + SEP; self.h = PAD + self.th + LABEL + PAD // 2
         self.x = (self.sw - self.w) // 2; self.y = self.sh - BAR_H - 6 - self.h
@@ -276,6 +278,11 @@ class Dock(Gtk.Window):
         rounded(0.5, 0.5, self.w - 1, self.h - 1, r)
         cr.set_source_rgba(0.08, 0.08, 0.09, 0.62); cr.fill_preserve()
         cr.set_source_rgba(1, 1, 1, 0.18); cr.set_line_width(1); cr.stroke()
+        def fit(text, fs, room):      # 28.12.2026: twelve tiles are narrow at 1512 px: words shrink, never run into the next tile
+            while True:
+                cr.set_font_size(fs); e = cr.text_extents(text)
+                if e.x_advance <= room or fs <= 6: return e
+                fs -= 0.5
         cr.select_font_face('DejaVu Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); cr.set_font_size(12)
         sx = self.tile_x(NA) - GAP / 2 - SEP / 2                     # the divider
         cr.set_source_rgba(1, 1, 1, 0.25); cr.set_line_width(1); cr.move_to(sx, PAD + 4); cr.line_to(sx, PAD + self.th - 4); cr.stroke()
@@ -303,11 +310,7 @@ class Dock(Gtk.Window):
             if n == self.hover:
                 rounded(tx - 1, ty - 1, self.tw + 2, self.th + 2, 7)
                 cr.set_source_rgba(1, 1, 1, 0.7); cr.set_line_width(2); cr.stroke()
-            fs = 12                                                         # and a layout name wider than its tile
-            while True:
-                cr.set_font_size(fs); ext = cr.text_extents(label)
-                if ext.x_advance <= self.tw or fs <= 8: break
-                fs -= 0.5
+            ext = fit(label, 12, self.tw + GAP - 4)                         # and a layout name wider than its tile
             cr.set_source_rgba(1, 1, 1, 0.8)
             cr.move_to(tx + (self.tw - ext.x_advance) / 2, ty + self.th + 16); cr.show_text(label)
         cr.set_font_size(12)
@@ -324,11 +327,11 @@ class Dock(Gtk.Window):
                 starting = time.time() - STATE['starting'].get(n, 0) < 120
                 cr.set_source_rgba(*COLOURS[n], 0.9 if not starting else 0.5); cr.set_font_size(15)
                 big = 'starting …' if starting else f'{label} ▶'
-                be = cr.text_extents(big); cr.move_to(tx + (self.tw - be.x_advance) / 2, ty + self.th / 2 + 4); cr.show_text(big)
-                cr.set_font_size(10); cr.set_source_rgba(1, 1, 1, 0.45)
+                be = fit(big, 15, self.tw - 6); cr.move_to(tx + (self.tw - be.x_advance) / 2, ty + self.th / 2 + 4); cr.show_text(big)
+                cr.set_source_rgba(1, 1, 1, 0.45)
                 sm = 'stopped, click to start' if not starting else 'booting Android'
                 if n in PHONE_C and STATE['up'].get(n) and not starting: sm = 'running, screen off ▶'
-                se = cr.text_extents(sm); cr.move_to(tx + (self.tw - se.x_advance) / 2, ty + self.th / 2 + 22); cr.show_text(sm)
+                se = fit(sm, 10, self.tw - 6); cr.move_to(tx + (self.tw - se.x_advance) / 2, ty + self.th / 2 + 22); cr.show_text(sm)
                 cr.set_font_size(12)
             if n == self.front:
                 rounded(tx - 1.5, ty - 1.5, self.tw + 3, self.th + 3, 7)
@@ -337,9 +340,9 @@ class Dock(Gtk.Window):
                 rounded(tx - 1, ty - 1, self.tw + 2, self.th + 2, 7)
                 cr.set_source_rgba(1, 1, 1, 0.7); cr.set_line_width(2); cr.stroke()
             lab = label + ('  ●' if pb is not None else '  ▶')
-            ext = cr.text_extents(lab)
+            ext = fit(lab, 12, self.tw)
             cr.set_source_rgb(1, 1, 1) if n == self.front else cr.set_source_rgba(1, 1, 1, 0.8)
-            cr.move_to(tx + (self.tw - ext.x_advance) / 2, ty + self.th + 16); cr.show_text(lab)
+            cr.move_to(tx + (self.tw - ext.x_advance) / 2, ty + self.th + 16); cr.show_text(lab); cr.set_font_size(12)
         cr.set_font_size(11); cr.set_source_rgba(1, 1, 1, 0.55)                   # the load readout, top right
         le = cr.text_extents(STATE['load']); cr.move_to(self.w - PAD - le.x_advance, 12); cr.show_text(STATE['load'])
         return False
