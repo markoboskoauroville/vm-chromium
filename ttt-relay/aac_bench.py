@@ -23,7 +23,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, threading, time
 import ttt_relay as R
 
 BENCH = os.path.join(R.STATE_DIR, 'bench')
-DEFAULT_ENGINES = ['groq_v3', 'groq_turbo', 'gemini', 'deepgram', 'assemblyai', 'speechmatics', 'google_v1', 'cloudflare', 'elevenlabs', 'soniox', 'google_chirp']
+DEFAULT_ENGINES = ['groq_v3', 'groq_turbo', 'assemblyai']   # 28.12.2026: only Groq and AssemblyAI
 MARGIN = 1.0          # percentage points on top of the engine's own noise
 
 state = {'state': 'idle', 'done': 0, 'total': 0, 'note': '', 'report': None}

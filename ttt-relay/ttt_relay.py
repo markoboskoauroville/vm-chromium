@@ -55,15 +55,13 @@ UA = 'curl/8'
 
 # The engine ids are TTT's (EngineAdapters.run); the ring id is the key ring the engine draws from, the label the name
 # shown with the key number. Local engines (parakeet, android) never come here: they run on the phone.
+# ONLY GROQ AND ASSEMBLYAI (Marko, 28.12.2026: "I don't want Chirp ... only the Groq models and AssemblyAI. The other models
+# should be separated from the code."). The other providers' adapters are in removed_engines.py.txt: not loaded, not run.
 ENGINES = {
-    'groq_turbo': ('groq', 'Groq'), 'groq_v3': ('groq', 'Groq'), 'gemini': ('gemini', 'Gemini'),
-    'deepgram': ('deepgram', 'Deepgram'), 'assemblyai': ('assemblyai', 'AssemblyAI'),
-    'speechmatics': ('speechmatics', 'Speechmatics'), 'soniox': ('soniox', 'Soniox'), 'google_v1': ('google_v1', 'Google'),
-    'elevenlabs': ('elevenlabs', 'ElevenLabs'), 'cloudflare': ('cloudflare', 'Cloudflare'),
-    'google_chirp': ('google_chirp', 'Chirp'),
+    'groq_turbo': ('groq', 'Groq'), 'groq_v3': ('groq', 'Groq'), 'assemblyai': ('assemblyai', 'AssemblyAI'),
 }
 # Rings whose lines are ONE credential together (Cloudflare: account id + token; Chirp: the service account JSON).
-WHOLE_RINGS = {'cloudflare', 'google_chirp'}
+WHOLE_RINGS = set()
 
 
 def conf():
@@ -303,103 +301,6 @@ def groq(model):
     return run
 
 
-def cloudflare(bud, k, wav, lang, names):
-    if len(k) < 2:
-        raise Fail('NOT_CONFIGURED', 'needs account id and token')
-    b = {'audio': base64.b64encode(wav).decode()}
-    if lang2(lang) != 'auto':
-        b['language'] = lang2(lang)
-    body = json.dumps(b).encode()
-    return js(send(bud, f'https://api.cloudflare.com/client/v4/accounts/{k[0]}/ai/run/@cf/openai/whisper-large-v3-turbo', body,
-                   {'Authorization': f'Bearer {k[1]}', 'Content-Type': 'application/json'}))['result']['text']
-
-
-def gemini(bud, k, wav, lang, names):
-    l = {'en': 'English', 'auto': 'Croatian or English, whichever is spoken (write each part in the language it is in)'}.get(lang2(lang), 'Croatian')
-    p = f'Transcribe this speech exactly and verbatim in {l}, with punctuation, no commentary.'
-    if names:
-        p += ' Names that may occur: ' + ', '.join(names)[:600] + '.'
-    b = {'contents': [{'parts': [{'text': p}, {'inline_data': {'mime_type': 'audio/wav', 'data': base64.b64encode(wav).decode()}}]}]}
-    r = js(send(bud, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
-                json.dumps(b).encode(), {'x-goog-api-key': k, 'Content-Type': 'application/json'}))
-    return r['candidates'][0]['content']['parts'][0]['text'].strip()
-
-
-def deepgram(bud, k, wav, lang, names):
-    q = [('model', 'nova-3'), ('language', 'multi' if lang2(lang) == 'auto' else lang2(lang)), ('smart_format', 'true')] + [('keyterm', n) for n in names[:50]]
-    r = js(send(bud, 'https://api.deepgram.com/v1/listen?' + urllib.parse.urlencode(q), wav,
-                {'Authorization': f'Token {k}', 'Content-Type': 'audio/wav'}))
-    return r['results']['channels'][0]['alternatives'][0]['transcript']
-
-
-def elevenlabs(bud, k, wav, lang, names):
-    body, ct = multipart(dict({'model_id': 'scribe_v1'}, **({} if lang2(lang) == 'auto' else {'language_code': lang2(lang)})), 'file', wav)
-    return js(send(bud, 'https://api.elevenlabs.io/v1/speech-to-text', body, {'xi-api-key': k, 'Content-Type': ct}))['text']
-
-
-def _results(r):
-    return ' '.join(x['alternatives'][0].get('transcript', '') for x in (r.get('results') or [])).strip()
-
-
-def google_v1(bud, k, wav, lang, names):
-    cfg = {'encoding': 'LINEAR16', 'sampleRateHertz': 16000, 'languageCode': glang(lang), 'enableAutomaticPunctuation': True}
-    if lang2(lang) == 'auto':
-        cfg['alternativeLanguageCodes'] = ['en-US']
-    if names:
-        cfg['speechContexts'] = [{'phrases': names[:100]}]
-    body = json.dumps({'config': cfg, 'audio': {'content': base64.b64encode(wav).decode()}}).encode()
-    return _results(js(send(bud, 'https://speech.googleapis.com/v1/speech:recognize', body,
-                            {'x-goog-api-key': k, 'Content-Type': 'application/json'})))
-
-
-_gtoken = {}
-
-
-def _b64url(b):
-    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
-
-
-def google_token(bud, sa):
-    cached = _gtoken.get(sa['client_email'])
-    if cached and cached[1] > time.time():
-        return cached[0]
-    now = int(time.time()); uri = sa.get('token_uri', 'https://oauth2.googleapis.com/token')
-    head = _b64url(b'{"alg":"RS256","typ":"JWT"}')
-    claims = _b64url(json.dumps({'iss': sa['client_email'], 'scope': 'https://www.googleapis.com/auth/cloud-platform',
-                                 'aud': uri, 'iat': now, 'exp': now + 3000}).encode())
-    # RS256 with the openssl command (no third-party Python package needed); the key lives only in a 0600 temp file.
-    fd, path = tempfile.mkstemp(dir=STATE_DIR, prefix='.sa-'); os.close(fd)
-    try:
-        with open(path, 'w') as f:
-            f.write(sa['private_key'])
-        sig = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', path], input=f'{head}.{claims}'.encode(),
-                             capture_output=True, timeout=10).stdout
-    finally:
-        os.unlink(path)
-    if not sig:
-        raise Fail('NOT_CONFIGURED', 'service account key unreadable')
-    form = urllib.parse.urlencode({'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                                   'assertion': f'{head}.{claims}.{_b64url(sig)}'}).encode()
-    tok = js(send(bud, uri, form, {'Content-Type': 'application/x-www-form-urlencoded'}))['access_token']
-    _gtoken[sa['client_email']] = (tok, time.time() + 50 * 60)
-    return tok
-
-
-def google_chirp(bud, k, wav, lang, names):
-    try:
-        sa = json.loads('\n'.join(k))
-    except ValueError:
-        raise Fail('NOT_CONFIGURED', 'service account unreadable')
-    project = sa.get('project_id') or ''
-    if not project:
-        raise Fail('NOT_CONFIGURED', 'no project id')
-    tok = google_token(bud, sa)
-    body = json.dumps({'config': {'autoDecodingConfig': {}, 'languageCodes': ['auto'] if lang2(lang) == 'auto' else [glang(lang)], 'model': 'chirp_3'},
-                       'content': base64.b64encode(wav).decode()}).encode()
-    return _results(js(send(bud, f'https://us-speech.googleapis.com/v2/projects/{project}/locations/us/recognizers/_:recognize',
-                            body, {'Authorization': f'Bearer {tok}', 'Content-Type': 'application/json'})))
-
-
 def assemblyai(bud, k, wav, lang, names):
     up = js(send(bud, 'https://api.assemblyai.com/v2/upload', wav, {'authorization': k, 'Content-Type': 'application/octet-stream'}))['upload_url']
     b = {'audio_url': up, 'speech_models': ['universal-3-5-pro', 'universal-2']}
@@ -420,47 +321,8 @@ def assemblyai(bud, k, wav, lang, names):
         bud.job.sleep(0.7)
 
 
-def speechmatics(bud, k, wav, lang, names):
-    cfg = json.dumps({'type': 'transcription', 'transcription_config': {'language': lang2(lang)}})
-    body, ct = multipart({'config': cfg}, 'data_file', wav)
-    auth = {'Authorization': f'Bearer {k}'}
-    jid = js(send(bud, 'https://asr.api.speechmatics.com/v2/jobs', body, dict(auth, **{'Content-Type': ct})))['id']
-    while True:
-        st = js(send(bud, f'https://asr.api.speechmatics.com/v2/jobs/{jid}', headers=auth))['job']['status']
-        if st == 'done':
-            break
-        if st in ('rejected', 'deleted'):
-            raise Fail('ERROR', f'job {st}')
-        bud.job.sleep(0.8)
-    return send(bud, f'https://asr.api.speechmatics.com/v2/jobs/{jid}/transcript?format=txt', headers=auth).strip()
-
-
-def soniox(bud, k, wav, lang, names):
-    auth = {'Authorization': f'Bearer {k}'}
-    body, ct = multipart({}, 'file', wav)
-    fid = js(send(bud, 'https://api.soniox.com/v1/files', body, dict(auth, **{'Content-Type': ct})))['id']
-    try:
-        b = json.dumps({'model': 'stt-async-v6', 'file_id': fid, 'language_hints': ['en', 'hr'] if lang2(lang) == 'auto' else [lang2(lang)]}).encode()
-        tid = js(send(bud, 'https://api.soniox.com/v1/transcriptions', b, dict(auth, **{'Content-Type': 'application/json'})))['id']
-        while True:
-            st = js(send(bud, f'https://api.soniox.com/v1/transcriptions/{tid}', headers=auth))['status']
-            if st == 'completed':
-                break
-            if st == 'error':
-                raise Fail('ERROR', 'engine error')
-            bud.job.sleep(0.6)
-        return js(send(bud, f'https://api.soniox.com/v1/transcriptions/{tid}/transcript', headers=auth))['text']
-    finally:
-        try:
-            send(Budget(5, Job.dummy()), f'https://api.soniox.com/v1/files/{fid}', headers=auth, method='DELETE')
-        except Exception:
-            pass
-
-
 ADAPTERS = {
-    'groq_turbo': groq('whisper-large-v3-turbo'), 'groq_v3': groq('whisper-large-v3'), 'gemini': gemini,
-    'deepgram': deepgram, 'assemblyai': assemblyai, 'speechmatics': speechmatics, 'soniox': soniox,
-    'google_v1': google_v1, 'elevenlabs': elevenlabs, 'cloudflare': cloudflare, 'google_chirp': google_chirp,
+    'groq_turbo': groq('whisper-large-v3-turbo'), 'groq_v3': groq('whisper-large-v3'), 'assemblyai': assemblyai,
 }
 
 

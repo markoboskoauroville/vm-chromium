@@ -39,3 +39,10 @@ every kept dictation as WAV + the phone's own AAC 32 kbit/s. For each engine wit
 ffmpeg once; WER against the text he sent. SAME when AAC minus WAV <= noise + 1 point; decision AAC only if no engine is
 WORSE. Report in /var/lib/ttt-relay/bench/report.md (+ report.json with the transcripts, on the VM only). Needs ffmpeg
 (install.sh installs it). Test: `python3 ttt-relay/test_aac_bench.py`. Clear the clips after: `POST /bench/clear`.
+
+## Only Groq and AssemblyAI (28.12.2026)
+
+Marko: *"I don't want Chirp ... only the Groq models and AssemblyAI. The other models should be separated from the code."*
+`ttt_relay.py` runs `groq_turbo`, `groq_v3` and `assemblyai` and nothing else; any other engine id is answered with 400.
+The adapters of the other providers are in `removed_engines.py.txt` (not loaded). Keys of other providers still stored in
+`/var/lib/ttt-relay/keys.json` from before are no longer used; the phone now sends only the Groq and AssemblyAI rings.

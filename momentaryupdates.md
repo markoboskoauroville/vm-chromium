@@ -354,3 +354,10 @@ Made in MAI Labs (account marko.bosko@gmail.com): room + setup with MAI-Image-2.
 > create also Flask app and give its own window there in the windows down there, default windows, which is admin for Handy, where I can generate API codes and give it to the friends, or reset or delete ...
 
 **Status (28.12.2026, 10:2x UTC):** done. An eighth tile **HandyWriter** in the dock opens the window 'HandyWriter admin' (`/opt/handywriter/handywriter-admin`, repo HANDYWRITER_PRIVATE). For it the smallest tile went from 110 to 90 px (97 px at a 1512 px screen), for every tile, and words too wide for a tile shrink instead of running into the next one. Restarted: the dock only. Tested on the screen: each of the eight tiles clicked, each opened its window. The files from before lie beside the installed ones as `*.2026-12-28`.
+
+## 28.12.2026 (only Groq and AssemblyAI; request given in the TTT session)
+
+> "Please update my TTT. I don't want Chirp.Zbog svih modela želim imati samo Groq modele i AssemblyAI. Ostali modeli trebaju biti odvojeni od koda." (Marko, 28.12.2026)
+
+**Status:** ttt-relay runs only groq_turbo, groq_v3, assemblyai; the other adapters moved to ttt-relay/removed_engines.py.txt. Tests 9/9 and 5/5. NOT INSTALLED on the VM yet: `sudo ttt-relay/install.sh`.
+
