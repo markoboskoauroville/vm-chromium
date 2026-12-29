@@ -72,7 +72,9 @@ keeper and my VPN protection is at the maximum, the process has maximum priority
   the relay gets the CPU first; the rest of the machine shares what is left.
 - ckbond drop-in: Nice -15, IO realtime 2, OOMScoreAdjust -1000 (never killed for memory), MemoryMin 128M,
   LimitNOFILE 1048576, Restart always after 1 s. tailscaled: CPUWeight 5000, Nice -10, OOM -900.
-- `vmsvc.slice` (CPUWeight 50, IOWeight 50, MemoryHigh 9.5G): every optional system service, docker's containers
+- `handywriter.service` (its unit is in HANDYWRITER_PRIVATE): top level, CPUWeight 5000, MemoryMax 3G: his dictation goes before
+  every neighbour but `vmcore.slice`. Its 3 GB are why `vmsvc.slice` has 8000M and not 9500M (29.12.2026).
+- `vmsvc.slice` (CPUWeight 50, IOWeight 50, MemoryHigh 8000M): every optional system service, docker's containers
   (`/etc/docker/daemon.json` cgroup-parent) and, in the user manager, Firefox, Brave, Macro, the YouTube jobs.
   Optional units also get OOMScoreAdjust 500: the kernel kills them first.
 - Containers: restart policy `no`, cpu-shares 128.

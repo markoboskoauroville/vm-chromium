@@ -7,4 +7,4 @@ Before=slices.target
 [Slice]
 CPUWeight=50
 IOWeight=50
-MemoryHigh=9500M
+MemoryHigh=8000M
